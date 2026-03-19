@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Split — Expense Splitter</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #f7f6f3;
+    --surface: #ffffff;
+    --border: #e8e6e1;
+    --text: #1a1916;
+    --muted: #8a8680;
+    --green: #2d6a4f;
+    --green-light: #e8f5ee;
+    --red: #9b2335;
+    --red-light: #fbeaec;
+    --accent: #2d6a4f;
+    --shadow: 0 1px 3px rgba(0,0,0,0.07), 0 4px 12px rgba(0,0,0,0.04);
+    --drawer-width: 360px;
+  }
+
+  body {
+    font-family: 'Sora', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+  }
+
+  /* ── Header ── */
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 0 24px;
+    height: 56px;
+    display: flex; align-items: center; justify-content: space-between;
+    position: sticky; top: 0; z-index: 200;
+  }
+  .logo { font-size: 15px; font-weight: 600; letter-spacing: -0.3px; }
+  .logo span { color: var(--accent); }
+  .header-right { display: flex; align-items: center; gap: 8px; }
+
+  /* Share button */
+  .share-btn {
+    height: 34px; padding: 0 14px;
+    border: 1px solid var(--border); border-radius: 8px;
+    background: var(--surface);
+    font-family: 'Sora', sans-serif; font-size: 12.5px; font-weight: 500;
+    color: var(--text); cursor: pointer;
+    display: flex; align-items: center; gap: 6px;
+    transition: all 0.12s;
+  }
+  .share-btn:hover { background: var(--bg); border-color: var(--muted); }
+  .share-icon { font-size: 13px; }
+
+  /* Hamburger */
+  .hamburger-btn {
+    width: 36px; height: 36px;
+    border: 1px solid var(--border); border-radius: 8px;
+    background: var(--surface); cursor: pointer;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 4px;
+    transition: background 0.12s, border-color 0.12s; padding: 0;
+  }
+  .hamburger-btn:hover { background: var(--bg); border-color: var(--muted); }
+  .hamburger-btn.open { background: var(--green-light); border-color: var(--green); }
+  .ham-line { width: 14px; height: 1.5px; background: var(--muted); border-radius: 2px; transition: all 0.2s; }
+  .hamburger-btn.open .ham-line { background: var(--green); }
+  .hamburger-btn.open .ham-line:nth-child(1) { transform: translateY(5.5px) rotate(45deg); }
+  .hamburger-btn.open .ham-line:nth-child(2) { opacity: 0; }
+  .hamburger-btn.open .ham-line:nth-child(3) { transform: translateY(-5.5px) rotate(-45deg); }
+
+  /* ── Overlay ── */
+  .overlay {
+    position: fixed; inset: 0;
+    background: rgba(26,25,22,0.35);
+    z-index: 299; opacity: 0; pointer-events: none;
+    transition: opacity 0.25s;
+  }
+  .overlay.visible { opacity: 1; pointer-events: all; }
+
+  /* ── Share Modal ── */
+  .modal-wrap {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 400; opacity: 0; pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .modal-wrap.visible { opacity: 1; pointer-events: all; }
+
+  .modal-backdrop {
+    position: absolute; inset: 0;
+    background: rgba(26,25,22,0.4);
+  }
+
+  .modal {
+    position: relative; z-index: 1;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: 0 8px 40px rgba(0,0,0,0.14);
+    width: 420px; max-width: calc(100vw - 32px);
+    padding: 24px;
+    transform: translateY(8px) scale(0.98);
+    transition: transform 0.2s;
+  }
+  .modal-wrap.visible .modal { transform: translateY(0) scale(1); }
+
+  .modal-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 20px;
+  }
+  .modal-title { font-size: 15px; font-weight: 600; letter-spacing: -0.2px; }
+  .modal-close {
+    width: 28px; height: 28px; border: none; background: transparent;
+    border-radius: 6px; cursor: pointer; font-size: 17px; color: var(--muted);
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.12s;
+  }
+  .modal-close:hover { background: var(--bg); color: var(--text); }
+
+  .modal-section { margin-bottom: 16px; }
+  .modal-section:last-child { margin-bottom: 0; }
+
+  .modal-label {
+    font-size: 11px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--muted); margin-bottom: 8px;
+  }
+
+  .copy-box {
+    display: flex; gap: 8px; align-items: stretch;
+  }
+
+  .copy-input {
+    flex: 1; height: 38px; padding: 0 12px;
+    border: 1px solid var(--border); border-radius: 8px;
+    font-family: 'JetBrains Mono', monospace; font-size: 12px;
+    background: var(--bg); color: var(--muted);
+    outline: none; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .btn-copy {
+    height: 38px; padding: 0 14px;
+    border: 1px solid var(--border); border-radius: 8px;
+    background: var(--bg);
+    font-family: 'Sora', sans-serif; font-size: 12.5px; font-weight: 500;
+    color: var(--text); cursor: pointer; flex-shrink: 0;
+    transition: all 0.12s; white-space: nowrap;
+  }
+  .btn-copy:hover { background: var(--green-light); border-color: var(--green); color: var(--green); }
+  .btn-copy.copied { background: var(--green-light); border-color: var(--green); color: var(--green); }
+
+  .text-preview {
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 8px; padding: 12px 14px;
+    font-size: 12.5px; line-height: 1.7;
+    color: var(--text); white-space: pre-wrap;
+    font-family: 'Sora', sans-serif;
+    margin-bottom: 8px;
+    max-height: 160px; overflow-y: auto;
+  }
+
+  .modal-divider {
+    border: none; border-top: 1px solid var(--border);
+    margin: 18px 0;
+  }
+
+  /* ── Drawer ── */
+  .drawer {
+    position: fixed; top: 0; right: 0;
+    width: var(--drawer-width); height: 100vh;
+    background: var(--surface);
+    border-left: 1px solid var(--border);
+    box-shadow: -4px 0 24px rgba(0,0,0,0.08);
+    z-index: 300; display: flex; flex-direction: column;
+    transform: translateX(100%);
+    transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .drawer.open { transform: translateX(0); }
+
+  .drawer-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 20px; height: 56px;
+    border-bottom: 1px solid var(--border); flex-shrink: 0;
+  }
+  .drawer-title { font-size: 14px; font-weight: 600; letter-spacing: -0.2px; }
+  .drawer-close {
+    width: 30px; height: 30px; border: none; background: transparent;
+    border-radius: 6px; cursor: pointer; font-size: 18px; color: var(--muted);
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.12s;
+  }
+  .drawer-close:hover { background: var(--bg); color: var(--text); }
+  .drawer-body { flex: 1; overflow-y: auto; }
+
+  .date-label {
+    font-size: 11px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--muted);
+    padding: 14px 20px 6px;
+    background: var(--bg); border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 1;
+  }
+
+  .history-item {
+    border-bottom: 1px solid var(--border); cursor: pointer;
+    transition: background 0.1s;
+  }
+  .history-item:last-child { border-bottom: none; }
+  .history-item:hover { background: #fafaf8; }
+  .history-item.settled { opacity: 0.42; }
+
+  .history-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 13px 20px;
+  }
+  .h-icon {
+    width: 36px; height: 36px; border-radius: 9px;
+    background: var(--green-light);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 15px; flex-shrink: 0;
+  }
+  .history-item.settled .h-icon { background: var(--border); filter: grayscale(1); }
+  .h-info { flex: 1; min-width: 0; }
+  .h-name { font-size: 13.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .history-item.settled .h-name { text-decoration: line-through; color: var(--muted); }
+  .h-meta { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .h-amount { font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 500; flex-shrink: 0; }
+  .history-item.settled .h-amount { text-decoration: line-through; color: var(--muted); }
+  .h-chevron { font-size: 9px; color: var(--muted); transition: transform 0.18s; flex-shrink: 0; margin-left: 2px; }
+  .history-item.expanded .h-chevron { transform: rotate(180deg); }
+
+  .history-detail { overflow: hidden; max-height: 0; transition: max-height 0.22s ease; }
+  .history-item.expanded .history-detail { max-height: 400px; }
+
+  .detail-inner {
+    padding: 2px 20px 14px;
+    background: #fafaf9; border-top: 1px dashed var(--border);
+  }
+  .detail-title {
+    font-size: 11px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.07em; color: var(--muted); padding: 10px 0 8px;
+  }
+  .split-row { display: flex; align-items: center; justify-content: space-between; padding: 5px 0; }
+  .split-person { display: flex; align-items: center; gap: 8px; }
+  .split-avatar {
+    width: 22px; height: 22px; border-radius: 50%;
+    background: var(--border); color: var(--muted);
+    font-size: 9px; font-weight: 600;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .split-avatar.payer { background: var(--green); color: #fff; }
+  .split-badge {
+    font-size: 10px; color: var(--green); font-weight: 500;
+    background: var(--green-light); padding: 1px 6px; border-radius: 4px;
+  }
+  .split-amt { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--muted); }
+  .split-amt.owes { color: var(--red); }
+  .split-amt.paid { color: var(--green); }
+
+  .detail-actions {
+    display: flex; justify-content: flex-end;
+    padding-top: 10px; border-top: 1px solid var(--border); margin-top: 8px;
+  }
+  .btn-delete {
+    height: 28px; padding: 0 12px;
+    border: 1px solid #f0d0d4; border-radius: 6px;
+    background: #fdf0f1; color: var(--red);
+    font-family: 'Sora', sans-serif; font-size: 11.5px; font-weight: 500;
+    cursor: pointer; transition: all 0.12s;
+  }
+  .btn-delete:hover { background: var(--red-light); border-color: var(--red); }
+
+  .drawer-empty { padding: 60px 20px; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.9; }
+
+  /* ── Main Layout ── */
+  .app { max-width: 860px; margin: 0 auto; padding: 28px 20px; width: 100%; }
+  .grid { display: grid; grid-template-columns: 300px 1fr; gap: 20px; align-items: start; }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
+  .card-header { padding: 16px 20px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  .card-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+
+  .people-list { padding: 8px; }
+  .person-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px; transition: background 0.12s; }
+  .person-row:hover { background: var(--bg); }
+  .avatar { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; flex-shrink: 0; background: var(--border); color: var(--muted); }
+  .person-name { font-size: 13.5px; font-weight: 500; flex: 1; }
+  .person-balance { font-size: 12px; font-family: 'JetBrains Mono', monospace; font-weight: 500; }
+  .bal-pos { color: var(--green); } .bal-neg { color: var(--red); } .bal-zero { color: var(--muted); }
+
+  .add-person-row { display: flex; gap: 8px; padding: 8px 12px 12px; }
+  .input-sm { flex: 1; height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; font-family: 'Sora', sans-serif; font-size: 13px; background: var(--bg); color: var(--text); outline: none; transition: border-color 0.15s; }
+  .input-sm:focus { border-color: var(--accent); background: #fff; }
+  .input-sm::placeholder { color: var(--muted); }
+
+  .btn { height: 36px; padding: 0 14px; border: none; border-radius: 8px; font-family: 'Sora', sans-serif; font-size: 13px; font-weight: 500; cursor: pointer; transition: opacity 0.12s, transform 0.1s; }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { opacity: 0.88; }
+  .btn-ghost { background: transparent; color: var(--muted); font-size: 18px; width: 28px; height: 28px; padding: 0; border: none; display: flex; align-items: center; justify-content: center; border-radius: 6px; cursor: pointer; }
+  .btn-ghost:hover { background: var(--bg); color: var(--text); }
+
+  .expense-form { padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
+  .form-row { display: flex; gap: 10px; }
+  .input-lg { width: 100%; height: 40px; padding: 0 14px; border: 1px solid var(--border); border-radius: 8px; font-family: 'Sora', sans-serif; font-size: 14px; background: var(--bg); color: var(--text); outline: none; transition: border-color 0.15s; }
+  .input-lg:focus { border-color: var(--accent); background: #fff; }
+  .input-lg::placeholder { color: var(--muted); }
+  .input-amount { width: 130px; flex-shrink: 0; font-family: 'JetBrains Mono', monospace; }
+
+  .select-input { height: 40px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; font-family: 'Sora', sans-serif; font-size: 13px; background: var(--bg); color: var(--text); outline: none; cursor: pointer; appearance: none; -webkit-appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%238a8680'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; padding-right: 30px; }
+
+  .split-type-row { display: flex; gap: 6px; }
+  .chip { padding: 6px 12px; border-radius: 20px; border: 1px solid var(--border); font-size: 12px; font-weight: 500; cursor: pointer; background: var(--bg); color: var(--muted); transition: all 0.12s; }
+  .chip.active { background: var(--green); color: #fff; border-color: var(--green); }
+
+  .payer-label { font-size: 12px; color: var(--muted); align-self: center; white-space: nowrap; }
+  .form-submit { display: flex; justify-content: flex-end; }
+
+  .expense-item { display: flex; align-items: center; gap: 14px; padding: 14px 20px; border-bottom: 1px solid var(--border); transition: background 0.1s; }
+  .expense-item:last-child { border-bottom: none; }
+  .expense-item:hover { background: #fafaf8; }
+  .expense-icon { width: 38px; height: 38px; border-radius: 10px; background: var(--green-light); display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
+  .expense-desc { flex: 1; }
+  .expense-name { font-size: 14px; font-weight: 500; }
+  .expense-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .expense-amount { font-family: 'JetBrains Mono', monospace; font-size: 14px; font-weight: 500; text-align: right; }
+  .expense-per { font-size: 11px; color: var(--muted); margin-top: 2px; font-family: 'JetBrains Mono', monospace; }
+
+  .empty-state { padding: 40px 20px; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.8; }
+
+  .section-gap { height: 20px; }
+
+  .settle-item { display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-bottom: 1px solid var(--border); }
+  .settle-item:last-child { border-bottom: none; }
+  .settle-text { flex: 1; font-size: 13.5px; }
+  .settle-amount { font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 500; color: var(--red); }
+  .arrow { color: var(--muted); font-size: 13px; }
+  .btn-settle { height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: transparent; font-family: 'Sora', sans-serif; font-size: 11px; font-weight: 500; color: var(--muted); cursor: pointer; transition: all 0.12s; }
+  .btn-settle:hover { background: var(--green-light); color: var(--green); border-color: var(--green); }
+
+  .total-bar { display: flex; justify-content: space-between; align-items: center; padding: 12px 20px; background: var(--bg); border-top: 1px solid var(--border); }
+  .total-label { font-size: 12px; color: var(--muted); font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; }
+  .total-amount { font-family: 'JetBrains Mono', monospace; font-size: 15px; font-weight: 500; }
+  .no-settle { padding: 20px; text-align: center; font-size: 13px; color: var(--muted); }
+
+  @media (max-width: 640px) {
+    .grid { grid-template-columns: 1fr; }
+    .drawer { width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<div class="overlay" id="overlay" onclick="closeDrawer()"></div>
+
+<!-- Share Modal -->
+<div class="modal-wrap" id="modal-wrap">
+  <div class="modal-backdrop" onclick="closeModal()"></div>
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Share Split</span>
+      <button class="modal-close" onclick="closeModal()">×</button>
+    </div>
+
+    <div class="modal-section">
+      <div class="modal-label">📎 Share Link</div>
+      <div class="copy-box">
+        <input class="copy-input" id="share-link-input" readonly>
+        <button class="btn-copy" id="btn-copy-link" onclick="copyLink()">Copy link</button>
+      </div>
+      <div style="font-size:11.5px;color:var(--muted);margin-top:6px;">Anyone with this link sees a read-only summary of balances.</div>
+    </div>
+
+    <hr class="modal-divider">
+
+    <div class="modal-section">
+      <div class="modal-label">💬 Text Summary</div>
+      <div class="text-preview" id="text-preview"></div>
+      <button class="btn-copy" id="btn-copy-text" onclick="copyText()" style="width:100%;justify-content:center;display:flex;">Copy message</button>
+    </div>
+  </div>
+</div>
+
+<!-- History Drawer -->
+<div class="drawer" id="drawer">
+  <div class="drawer-header">
+    <span class="drawer-title">Expense History</span>
+    <button class="drawer-close" onclick="closeDrawer()">×</button>
+  </div>
+  <div class="drawer-body" id="drawer-body"></div>
+</div>
+
+<header>
+  <div class="logo">split<span>·</span>it</div>
+  <div class="header-right">
+    <button class="share-btn" onclick="openModal()">
+      <span class="share-icon">↗</span> Share
+    </button>
+    <button class="hamburger-btn" id="hamburger" onclick="toggleDrawer()" title="History">
+      <div class="ham-line"></div>
+      <div class="ham-line"></div>
+      <div class="ham-line"></div>
+    </button>
+  </div>
+</header>
+
+<div class="app">
+  <div class="grid">
+
+    <div>
+      <div class="card">
+        <div class="card-header"><span class="card-title">People</span></div>
+        <div class="people-list" id="people-list"></div>
+        <div class="add-person-row">
+          <input type="text" class="input-sm" id="new-person-input" placeholder="Add person..." maxlength="20">
+          <button class="btn btn-primary" onclick="addPerson()">Add</button>
+        </div>
+      </div>
+
+      <div class="section-gap"></div>
+
+      <div class="card">
+        <div class="card-header"><span class="card-title">Settle Up</span></div>
+        <div id="settle-list"></div>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:20px;">
+      <div class="card">
+        <div class="card-header"><span class="card-title">Add Expense</span></div>
+        <div class="expense-form">
+          <div class="form-row">
+            <input type="text" class="input-lg" id="expense-desc" placeholder="What was it for?" maxlength="40">
+            <input type="number" class="input-lg input-amount" id="expense-amount" placeholder="$0.00" min="0" step="0.01">
+          </div>
+          <div class="form-row" style="align-items:center;">
+            <span class="payer-label">Paid by</span>
+            <select class="select-input" id="expense-payer" style="flex:1;"></select>
+            <span class="payer-label" style="margin-left:4px;">Split</span>
+            <div class="split-type-row" style="margin-left:4px;">
+              <div class="chip active" data-split="equal" onclick="setSplit('equal')">Equal</div>
+              <div class="chip" data-split="payer" onclick="setSplit('payer')">Payer only</div>
+            </div>
+          </div>
+          <div class="form-submit">
+            <button class="btn btn-primary" onclick="addExpense()">Add Expense</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><span class="card-title">Expenses</span></div>
+        <div id="expense-list"></div>
+        <div class="total-bar" id="total-bar" style="display:none;">
+          <span class="total-label">Total</span>
+          <span class="total-amount" id="total-amount"></span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  const EMOJIS = ['🍕','🍺','🚗','🏠','🎬','✈️','🛒','🎮','🍣','⛽'];
+  let splitMode = 'equal';
+  let expandedId = null;
+
+  /* ── Storage ── */
+  function loadState() {
+    try {
+      const saved = localStorage.getItem('splitit_state');
+      if (saved) return JSON.parse(saved);
+    } catch(e) {}
+    return { people: [], expenses: [], nextId: 1 };
+  }
+
+  function saveState() {
+    try { localStorage.setItem('splitit_state', JSON.stringify(state)); } catch(e) {}
+  }
+
+  const state = loadState();
+
+  /* ── Share Modal ── */
+  function buildShareLink() {
+    const data = { people: state.people, expenses: state.expenses };
+    const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(data))));
+    return window.location.href.split('?')[0] + '?share=' + encoded;
+  }
+
+  function buildTextSummary() {
+    const bal = getBalances();
+    const settlements = getSettlements();
+    const total = state.expenses.filter(e => !e.settled).reduce((s,e) => s+e.amount, 0);
+
+    let lines = [];
+    lines.push('💸 split·it — Expense Summary');
+    lines.push('');
+
+    if (state.expenses.filter(e => !e.settled).length > 0) {
+      lines.push('Expenses:');
+      state.expenses.filter(e => !e.settled).forEach(e => {
+        lines.push(`  ${e.emoji} ${e.desc} — ${fmt(e.amount)} (paid by ${e.payer})`);
+      });
+      lines.push(`  Total: ${fmt(total)}`);
+      lines.push('');
+    }
+
+    lines.push('Balances:');
+    state.people.forEach(p => {
+      const b = bal[p] || 0;
+      if (b > 0.005) lines.push(`  ${p} is owed ${fmt(b)}`);
+      else if (b < -0.005) lines.push(`  ${p} owes ${fmt(b)}`);
+      else lines.push(`  ${p} is all settled`);
+    });
+
+    if (settlements.length > 0) {
+      lines.push('');
+      lines.push('To settle up:');
+      settlements.forEach(s => lines.push(`  ${s.from} → ${s.to}: ${fmt(s.amount)}`));
+    }
+
+    return lines.join('\n');
+  }
+
+  function openModal() {
+    document.getElementById('share-link-input').value = buildShareLink();
+    document.getElementById('text-preview').textContent = buildTextSummary();
+    document.getElementById('modal-wrap').classList.add('visible');
+    document.getElementById('btn-copy-link').textContent = 'Copy link';
+    document.getElementById('btn-copy-text').textContent = 'Copy message';
+  }
+
+  function closeModal() {
+    document.getElementById('modal-wrap').classList.remove('visible');
+  }
+
+  function copyLink() {
+    const val = document.getElementById('share-link-input').value;
+    navigator.clipboard.writeText(val).then(() => {
+      const btn = document.getElementById('btn-copy-link');
+      btn.textContent = 'Copied ✓';
+      btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'Copy link'; btn.classList.remove('copied'); }, 2000);
+    }).catch(() => {
+      document.getElementById('share-link-input').select();
+      document.execCommand('copy');
+    });
+  }
+
+  function copyText() {
+    const text = document.getElementById('text-preview').textContent;
+    navigator.clipboard.writeText(text).then(() => {
+      const btn = document.getElementById('btn-copy-text');
+      btn.textContent = 'Copied ✓';
+      btn.classList.add('copied');
+      setTimeout(() => { btn.textContent = 'Copy message'; btn.classList.remove('copied'); }, 2000);
+    });
+  }
+
+  /* ── Check for shared link on load ── */
+  function checkSharedLink() {
+    const params = new URLSearchParams(window.location.search);
+    const share = params.get('share');
+    if (!share) return;
+    try {
+      const data = JSON.parse(decodeURIComponent(escape(atob(share))));
+      // Show read-only view
+      document.body.innerHTML = buildReadOnlyView(data);
+    } catch(e) {}
+  }
+
+  function buildReadOnlyView(data) {
+    const people = data.people || [];
+    const expenses = data.expenses || [];
+
+    const bal = {};
+    people.forEach(p => bal[p] = 0);
+    expenses.forEach(e => {
+      if (e.split === 'equal' && people.length > 0) {
+        const share = e.amount / people.length;
+        people.forEach(p => { bal[p] -= share; if (p === e.payer) bal[p] += e.amount; });
+      }
+    });
+
+    const cred = Object.entries(bal).filter(([,v]) => v > 0.005).sort((a,b) => b[1]-a[1]).map(([n,v]) => ({n,v}));
+    const debt = Object.entries(bal).filter(([,v]) => v < -0.005).sort((a,b) => a[1]-b[1]).map(([n,v]) => ({n,v:-v}));
+    const settlements = [];
+    let ci=0, di=0;
+    const c=[...cred], d=[...debt];
+    while(ci<c.length && di<d.length){
+      const amt=Math.min(c[ci].v,d[di].v);
+      if(amt>0.005) settlements.push({from:d[di].n, to:c[ci].n, amount:amt});
+      c[ci].v-=amt; d[di].v-=amt;
+      if(c[ci].v<0.005)ci++; if(d[di].v<0.005)di++;
+    }
+
+    const balRows = people.map(p => {
+      const b = bal[p]||0;
+      const cls = b>0.005?'color:#2d6a4f':b<-0.005?'color:#9b2335':'color:#8a8680';
+      const lbl = b>0.005?`+${fmtN(b)}`:b<-0.005?`-${fmtN(b)}`:'settled';
+      return `<div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #e8e6e1;font-size:14px;">
+        <span>${p}</span><span style="font-family:monospace;font-weight:600;${cls}">${lbl}</span>
+      </div>`;
+    }).join('');
+
+    const settleRows = settlements.length === 0
+      ? `<div style="color:#8a8680;font-size:13px;padding:10px 0;">All settled up ✓</div>`
+      : settlements.map(s => `<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #e8e6e1;font-size:13.5px;">
+          <span><strong>${s.from}</strong> → <strong>${s.to}</strong></span>
+          <span style="font-family:monospace;color:#9b2335;font-weight:600;">${fmtN(s.amount)}</span>
+        </div>`).join('');
+
+    const expRows = expenses.filter(e=>!e.settled).map(e =>
+      `<div style="display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid #e8e6e1;font-size:13px;">
+        <span>${e.emoji} ${e.desc} <span style="color:#8a8680;">· ${e.payer}</span></span>
+        <span style="font-family:monospace;">${fmtN(e.amount)}</span>
+      </div>`).join('');
+
+    return `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+      <title>Split·it — Shared Summary</title>
+      <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600&display=swap" rel="stylesheet">
+      <style>*{box-sizing:border-box;margin:0;padding:0;}body{font-family:'Sora',sans-serif;background:#f7f6f3;color:#1a1916;min-height:100vh;display:flex;align-items:flex-start;justify-content:center;padding:40px 16px;}
+      .card{background:#fff;border:1px solid #e8e6e1;border-radius:14px;padding:28px;width:100%;max-width:480px;box-shadow:0 2px 12px rgba(0,0,0,0.06);}
+      .tag{display:inline-block;background:#e8f5ee;color:#2d6a4f;font-size:11px;font-weight:600;padding:3px 10px;border-radius:20px;margin-bottom:16px;letter-spacing:0.05em;}
+      h1{font-size:20px;font-weight:600;margin-bottom:6px;letter-spacing:-0.3px;}
+      .sub{color:#8a8680;font-size:13px;margin-bottom:28px;}
+      h2{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:#8a8680;margin-bottom:4px;margin-top:24px;}
+      h2:first-of-type{margin-top:0;}
+      .back{margin-top:28px;text-align:center;font-size:12.5px;color:#8a8680;}
+      .back a{color:#2d6a4f;text-decoration:none;font-weight:500;}
+      </style></head><body>
+      <div class="card">
+        <div class="tag">Read-only · split·it</div>
+        <h1>Shared Expense Summary</h1>
+        <div class="sub">${expenses.filter(e=>!e.settled).length} expense${expenses.filter(e=>!e.settled).length!==1?'s':''} · ${people.length} people</div>
+        <h2>Balances</h2>${balRows}
+        <h2>Settle Up</h2>${settleRows}
+        ${expRows ? `<h2>Expenses</h2>${expRows}` : ''}
+        <div class="back"><a href="${window.location.href.split('?')[0]}">← Open split·it</a></div>
+      </div></body></html>`;
+  }
+
+  function fmtN(n) { return '$' + Math.abs(n).toFixed(2); }
+
+  /* ── Drawer ── */
+  function toggleDrawer() {
+    document.getElementById('drawer').classList.contains('open') ? closeDrawer() : openDrawer();
+  }
+  function openDrawer() {
+    document.getElementById('drawer').classList.add('open');
+    document.getElementById('overlay').classList.add('visible');
+    document.getElementById('hamburger').classList.add('open');
+    renderDrawer();
+  }
+  function closeDrawer() {
+    document.getElementById('drawer').classList.remove('open');
+    document.getElementById('overlay').classList.remove('visible');
+    document.getElementById('hamburger').classList.remove('open');
+  }
+
+  function renderDrawer() {
+    const body = document.getElementById('drawer-body');
+    if (state.expenses.length === 0) {
+      body.innerHTML = `<div class="drawer-empty">📭<br><br>No expenses yet.<br>Add some to see history here.</div>`;
+      return;
+    }
+    const today = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const yesterday = new Date(Date.now() - 86400000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const groups = {};
+    [...state.expenses].reverse().forEach(e => { (groups[e.date] = groups[e.date] || []).push(e); });
+    body.innerHTML = Object.entries(groups).map(([date, exps]) => {
+      const label = date === today ? 'Today' : date === yesterday ? 'Yesterday' : date;
+      return `<div class="date-group"><div class="date-label">${label}</div>${exps.map(e => buildHistoryItem(e)).join('')}</div>`;
+    }).join('');
+  }
+
+  function buildHistoryItem(e) {
+    const isExp = expandedId === e.id;
+    let breakdown = '';
+    if (e.split === 'equal' && state.people.length > 0) {
+      const share = e.amount / state.people.length;
+      breakdown = state.people.map(p => {
+        const isPayer = p === e.payer;
+        const display = isPayer ? `+${fmt(e.amount - share)}` : `-${fmt(share)}`;
+        return `<div class="split-row">
+          <div class="split-person">
+            <div class="split-avatar ${isPayer?'payer':''}">${p.slice(0,2).toUpperCase()}</div>
+            <span>${p}</span>
+            ${isPayer ? '<span class="split-badge">paid</span>' : ''}
+          </div>
+          <span class="split-amt ${isPayer?'paid':'owes'}">${display}</span>
+        </div>`;
+      }).join('');
+    } else {
+      breakdown = `<div class="split-row">
+        <div class="split-person">
+          <div class="split-avatar payer">${e.payer.slice(0,2).toUpperCase()}</div>
+          <span>${e.payer}</span><span class="split-badge">paid</span>
+        </div>
+        <span class="split-amt paid">${fmt(e.amount)}</span>
+      </div>
+      <div style="font-size:11.5px;color:var(--muted);padding-top:4px;">No split — payer covered it.</div>`;
+    }
+
+    return `<div class="history-item ${e.settled?'settled':''} ${isExp?'expanded':''}" onclick="toggleItem(${e.id})">
+      <div class="history-row">
+        <div class="h-icon">${e.emoji}</div>
+        <div class="h-info">
+          <div class="h-name">${e.desc}</div>
+          <div class="h-meta">${e.payer} · ${e.split==='equal'?'Split equally':'Payer only'}${e.settled?' · settled':''}</div>
+        </div>
+        <div class="h-amount">${fmt(e.amount)}</div>
+        <div class="h-chevron">▼</div>
+      </div>
+      <div class="history-detail">
+        <div class="detail-inner">
+          <div class="detail-title">Breakdown</div>
+          ${breakdown}
+          <div class="detail-actions">
+            <button class="btn-delete" onclick="event.stopPropagation();deleteFromHistory(${e.id})">Delete</button>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function toggleItem(id) { expandedId = expandedId === id ? null : id; renderDrawer(); }
+
+  function deleteFromHistory(id) {
+    state.expenses = state.expenses.filter(e => e.id !== id);
+    expandedId = null; saveState(); renderDrawer(); render();
+  }
+
+  /* ── Helpers ── */
+  const fmt = n => '$' + Math.abs(n).toFixed(2);
+
+  function setSplit(mode) {
+    splitMode = mode;
+    document.querySelectorAll('.chip[data-split]').forEach(c => c.classList.toggle('active', c.dataset.split === mode));
+  }
+
+  function getBalances() {
+    const bal = {};
+    state.people.forEach(p => bal[p] = 0);
+    state.expenses.forEach(e => {
+      if (e.split === 'equal' && state.people.length > 0) {
+        const share = e.amount / state.people.length;
+        state.people.forEach(p => { bal[p] -= share; if (p === e.payer) bal[p] += e.amount; });
+      }
+    });
+    return bal;
+  }
+
+  function getSettlements() {
+    const bal = getBalances();
+    const cred = Object.entries(bal).filter(([,v])=>v>0.005).sort((a,b)=>b[1]-a[1]).map(([n,v])=>({n,v}));
+    const debt = Object.entries(bal).filter(([,v])=>v<-0.005).sort((a,b)=>a[1]-b[1]).map(([n,v])=>({n,v:-v}));
+    const out=[]; let ci=0,di=0;
+    while(ci<cred.length && di<debt.length){
+      const amt=Math.min(cred[ci].v,debt[di].v);
+      if(amt>0.005) out.push({from:debt[di].n,to:cred[ci].n,amount:amt});
+      cred[ci].v-=amt; debt[di].v-=amt;
+      if(cred[ci].v<0.005)ci++; if(debt[di].v<0.005)di++;
+    }
+    return out;
+  }
+
+  /* ── Render ── */
+  function render() {
+    const bal = getBalances();
+
+    // People
+    const nopeople = state.people.length === 0;
+    document.getElementById('people-list').innerHTML = nopeople
+      ? `<div style="padding:16px 20px 8px;font-size:13px;color:var(--muted);">No people yet. Add someone below.</div>`
+      : state.people.map((p,i) => {
+          const b = bal[p]||0;
+          const cls = b>0.005?'bal-pos':b<-0.005?'bal-neg':'bal-zero';
+          const lbl = b>0.005?`+${fmt(b)}`:b<-0.005?`-${fmt(b)}`:'$0.00';
+          return `<div class="person-row">
+            <div class="avatar">${p.slice(0,2).toUpperCase()}</div>
+            <span class="person-name">${p}</span>
+            <span class="person-balance ${cls}">${lbl}</span>
+            <button class="btn-ghost" onclick="removePerson(${i})">×</button>
+          </div>`;
+        }).join('');
+
+    // Payer dropdown
+    const sel = document.getElementById('expense-payer');
+    const cur = sel.value;
+    sel.innerHTML = state.people.length === 0
+      ? `<option value="">Add people first</option>`
+      : state.people.map(p => `<option value="${p}">${p}</option>`).join('');
+    if (cur && state.people.includes(cur)) sel.value = cur;
+
+    // Expenses
+    const list = document.getElementById('expense-list');
+    const totalBar = document.getElementById('total-bar');
+    if (state.expenses.length === 0) {
+      list.innerHTML = `<div class="empty-state">No expenses yet.<br>Add people and start splitting ↑</div>`;
+      totalBar.style.display = 'none';
+    } else {
+      const total = state.expenses.reduce((s,e)=>s+e.amount,0);
+      list.innerHTML = state.expenses.slice().reverse().map(e => {
+        const share = e.split==='equal' && state.people.length>1 ? `${fmt(e.amount/state.people.length)} / person` : 'Payer only';
+        return `<div class="expense-item">
+          <div class="expense-icon">${e.emoji}</div>
+          <div class="expense-desc">
+            <div class="expense-name">${e.desc}</div>
+            <div class="expense-meta">${e.payer} · ${e.date}</div>
+          </div>
+          <div style="text-align:right;">
+            <div class="expense-amount">${fmt(e.amount)}</div>
+            <div class="expense-per">${share}</div>
+          </div>
+          <button class="btn-ghost" onclick="removeExpense(${e.id})">×</button>
+        </div>`;
+      }).join('');
+      totalBar.style.display = 'flex';
+      document.getElementById('total-amount').textContent = fmt(total);
+    }
+
+    // Settle
+    const settlements = getSettlements();
+    document.getElementById('settle-list').innerHTML = settlements.length === 0
+      ? `<div class="no-settle">${state.people.length < 2 ? 'Add at least 2 people' : 'All settled up ✓'}</div>`
+      : settlements.map((s,i) => `<div class="settle-item">
+          <div class="settle-text"><strong>${s.from}</strong> <span class="arrow">→</span> <strong>${s.to}</strong></div>
+          <span class="settle-amount">${fmt(s.amount)}</span>
+          <button class="btn-settle" onclick="settleUp(${i})">Settled</button>
+        </div>`).join('');
+  }
+
+  /* ── Actions ── */
+  function addPerson() {
+    const inp = document.getElementById('new-person-input');
+    const name = inp.value.trim();
+    if (!name || state.people.includes(name)) return;
+    state.people.push(name); inp.value = '';
+    saveState(); render();
+  }
+
+  function removePerson(i) {
+    state.people.splice(i,1);
+    saveState(); render();
+  }
+
+  function addExpense() {
+    const desc = document.getElementById('expense-desc').value.trim();
+    const amount = parseFloat(document.getElementById('expense-amount').value);
+    const payer = document.getElementById('expense-payer').value;
+    if (!desc || isNaN(amount) || amount <= 0 || !payer || state.people.length === 0) return;
+    const emoji = EMOJIS[Math.floor(Math.random() * EMOJIS.length)];
+    const date = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    state.expenses.push({ id: state.nextId++, desc, amount, payer, split: splitMode, emoji, date, settled: false });
+    document.getElementById('expense-desc').value = '';
+    document.getElementById('expense-amount').value = '';
+    saveState(); render();
+    if (document.getElementById('drawer').classList.contains('open')) renderDrawer();
+  }
+
+  function removeExpense(id) {
+    state.expenses = state.expenses.filter(e => e.id !== id);
+    saveState(); render();
+    if (document.getElementById('drawer').classList.contains('open')) renderDrawer();
+  }
+
+  function settleUp(i) {
+    const s = getSettlements()[i];
+    if (!s) return;
+    const date = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    state.expenses.push({ id: state.nextId++, desc: `${s.from} paid ${s.to}`, amount: s.amount, payer: s.from, split: 'payer', emoji: '💸', date, settled: true });
+    saveState(); render();
+    if (document.getElementById('drawer').classList.contains('open')) renderDrawer();
+  }
+
+  document.getElementById('new-person-input').addEventListener('keydown', e => { if (e.key==='Enter') addPerson(); });
+  document.getElementById('expense-desc').addEventListener('keydown', e => { if (e.key==='Enter') addExpense(); });
+  document.addEventListener('keydown', e => { if (e.key==='Escape') { closeDrawer(); closeModal(); } });
+
+  checkSharedLink();
+  render();
+</script>
+</body>
+</html>
